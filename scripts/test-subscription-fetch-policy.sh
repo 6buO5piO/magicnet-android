@@ -52,6 +52,12 @@ if [ "${forbid:-0}" = 1 ]; then
   printf '403\n\n'
   exit 22
 fi
+if [ -n "${MAGICNET_FETCH_HTTP_ERROR:-}" ]; then
+  printf 'HTTP/2 %s\r\n\r\n' "$MAGICNET_FETCH_HTTP_ERROR" >"$headers"
+  : >"$body"
+  printf '%s\n\n' "$MAGICNET_FETCH_HTTP_ERROR"
+  exit 22
+fi
 printf 'HTTP/2 200\r\n\r\n' >"$headers"
 printf '200\n\n'
 exec >"$body"
@@ -303,6 +309,29 @@ if (
   exit 1
 fi
 test ! -e "$cache_stage"
+
+# Permanent missing/gone responses must never re-import a verified cache.
+for status in 404 410; do
+  : >"$tmp/log"
+  if MAGICNET_FETCH_HTTP_ERROR="$status" PATH="$tmp/bin:$PATH" \
+    magicnet_singbox_fetch_one_subscription \
+    https://example.invalid/sub "$cache_stage" "$cache_file" "$cache_identity" cache-identity '#1'; then
+    printf 'HTTP %s must fail even with a verified cached subscription\n' "$status" >&2
+    exit 1
+  fi
+  test "$(grep -c '^curl ' "$tmp/log")" -eq 1
+  grep -qx "warn Subscription HTTP status: $status" "$tmp/log"
+  grep -q '^error Subscription #1 is unavailable at the provider' "$tmp/log"
+  test ! -e "$cache_stage"
+  test "$(cat "$cache_file")" = cached-source
+done
+
+# An ordinary transport failure may still fall back to the same verified cache.
+MAGICNET_FETCH_FAIL=1 PATH="$tmp/bin:$PATH" \
+  magicnet_singbox_fetch_one_subscription \
+  https://example.invalid/sub "$cache_stage" "$cache_file" "$cache_identity" cache-identity '#1'
+test "$(cat "$cache_stage")" = cached-source
+: >"$tmp/log"
 unset cache_file cache_identity cache_stage
 MAGICNET_FETCH_FAIL=1 MAGICNET_SUB_PROXY=http://127.0.0.1:7892 PATH="$tmp/bin:$PATH" \
   magicnet_singbox_fetch_one_subscription \

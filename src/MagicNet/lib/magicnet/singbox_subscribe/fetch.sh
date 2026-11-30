@@ -655,6 +655,11 @@ magicnet_singbox_try_fetch_subscription() (
                 continue
                 ;;
             22:408|22:429|22:500|22:502|22:503|22:504|6:*|7:*|18:*|28:*|52:*|55:*|56:*|92:*|124:*) ;;
+            22:404|22:410)
+                warn "Subscription HTTP status: $_fetch_http"
+                # A missing subscription must not be re-imported from cache.
+                return 22
+                ;;
             22:403)
                 # Many providers and CDN bot filters reject curl's default
                 # User-Agent. Without a user-chosen value, retry this hop once
@@ -737,8 +742,12 @@ magicnet_singbox_fetch_one_subscription() {
         return 0
     fi
 
-    magicnet_singbox_try_fetch_subscription "$_url" "$_download_file" "$_connect_timeout" "$_max_time"
-    _fetch_rc=$?
+    _fetch_rc=0
+    magicnet_singbox_try_fetch_subscription "$_url" "$_download_file" "$_connect_timeout" "$_max_time" || _fetch_rc=$?
+    if [ "$_fetch_rc" -eq 22 ]; then
+        error "Subscription ${_label} is unavailable at the provider. Check the subscription link. Keeping the previous configuration."
+        return 1
+    fi
     if [ "$_fetch_rc" -eq 127 ]; then
         error "No downloader found with HTTPS address pinning: curl"
         return 1
