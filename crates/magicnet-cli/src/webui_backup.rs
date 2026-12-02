@@ -318,6 +318,11 @@ fn validate_restore_section(rel: &str, text: &str) -> Result<(), String> {
             "refusing to restore {rel}: file is shell-sourced and violates its allowlisted schema"
         ));
     }
+    if rel == crate::subscription_groups::SETTING && !matches!(text, "" | "on\n" | "off\n") {
+        return Err(format!(
+            "refusing to restore {rel}: invalid subscription group setting"
+        ));
+    }
     if rel == ".config/sing-box/subscription.user-agent" {
         let value = text.strip_suffix('\n').unwrap_or(text);
         if value.contains('\r')
@@ -447,6 +452,7 @@ fn backup_files() -> &'static [&'static str] {
         ".config/sing-box/subscription.url",
         ".config/sing-box/subscription.local",
         ".config/sing-box/subscription.user-agent",
+        crate::subscription_groups::SETTING,
         ".config/sing-box/subscription-filter.list",
         ".config/magicnet/app-mode.conf",
         ".config/magicnet/app-proxy.list",

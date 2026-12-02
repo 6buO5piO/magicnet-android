@@ -12,6 +12,7 @@ import {
   Trash2,
 } from "lucide-vue-next";
 import { computed, nextTick, ref, shallowRef, watch } from "vue";
+import Card from "@/components/ui/Card.vue";
 import Button from "@/components/ui/Button.vue";
 import ConfirmPanel from "@/components/ui/ConfirmPanel.vue";
 import PageHeader from "@/components/ui/PageHeader.vue";
@@ -59,6 +60,7 @@ const {
   removePrivatePayload,
   refreshSubs,
   runPrivateCli,
+  runCli,
 } = useMagicNet();
 const { isRunning, withAction } = useActionLock();
 const sourceWriteRunning = computed(() => ["apply-subscriptions", "apply-local-subscription", "clear-subscriptions"].some(isRunning));
@@ -77,6 +79,7 @@ const pendingApply = shallowRef<PendingSubscriptionApply | null>(null);
 const summaryCopied = ref(false);
 const subscriptionFileInput = ref<HTMLInputElement | null>(null);
 const userAgentCardRef = ref<InstanceType<typeof SubscriptionUserAgentCard> | null>(null);
+const preserveGroups = computed(() => state.subscriptions.preserveGroups);
 const subscriptionReady = computed(() => state.subscriptionReadStatus === "ready");
 const isLocalSource = computed(() => state.subscriptions.sourceMode === "local");
 const canWrite = computed(() => state.hasKsu && subscriptionReady.value
@@ -224,6 +227,15 @@ async function clearSubscriptions(): Promise<void> {
     showActionMessage(refreshed
       ? t("来源已移除。当前核心配置保持不变。")
       : t("来源已移除，但状态读取失败，请重新读取。"));
+  });
+}
+
+async function setPreserveGroups(): Promise<void> {
+  const enabled = preserveGroups.value;
+  if (!canWrite.value || enabled === null || lifecycleRunning.value || sourceWriteRunning.value) return;
+  await withAction("set-subscription-groups", async () => {
+    const result = await runCli(`sub groups set ${enabled ? "off" : "on"}`, t("保留订阅自带策略组"));
+    if (!execFailed(result)) await refreshSubs(true);
   });
 }
 
@@ -485,6 +497,18 @@ async function copySummary(): Promise<void> {
       <details class="settings-section">
         <summary><span><Settings2 :size="17" />{{ t("订阅设置") }}</span><ChevronDown :size="17" /></summary>
         <div class="subscription-settings-content">
+          <Card v-if="subscriptionReady && preserveGroups !== null">
+            <h3 class="text-base font-semibold">{{ t("保留订阅自带策略组") }}</h3>
+            <p class="my-2 text-sm text-[var(--mn-ink-muted)]">
+              {{ t("适用于单个 Clash/Mihomo 订阅中的 select 和 url-test 组。设置在下次更新订阅时生效。") }}
+            </p>
+            <Button size="sm" variant="outline" :aria-label="t('保留订阅自带策略组')"
+              :aria-pressed="preserveGroups"
+              :disabled="!canWrite || lifecycleRunning || sourceWriteRunning"
+              :loading="isRunning('set-subscription-groups')" @click="setPreserveGroups">
+              {{ preserveGroups ? t("已开启") : t("已关闭") }}
+            </Button>
+          </Card>
           <SubscriptionScheduleCard />
           <SubscriptionFilterCard :configured="configured" />
           <SubscriptionUserAgentCard ref="userAgentCardRef" :configured="configured" />

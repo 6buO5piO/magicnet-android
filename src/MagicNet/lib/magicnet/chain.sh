@@ -38,7 +38,7 @@ magicnet_singbox_chain_apply() {
     if ! (umask 077; "$_chain_jq" -L "$_chain_ai_lib" \
         --argjson policy "$_chain_policy" \
         --arg prefix "magicnet-chain-" \
-        -e 'include "ai-node-tags";
+        -e 'include "ai-node-tags"; include "selector-groups";
       def managed_tag($tag):
         (($tag | type) == "string" and ($tag | startswith($prefix)))
         or (["chain", "chain-hop1", "chain-exit", "chain-auto"] | index($tag) != null);
@@ -89,9 +89,10 @@ magicnet_singbox_chain_apply() {
                   | .network = "tcp")) as $chain_nodes
           | ($chain_nodes | map(.tag)) as $chain_exit_tags
           | ($clean | map(select(.tag == "proxy" and .type == "selector")) | .[0]) as $old_proxy
+          | proxy_group_choices($old_proxy; $clean) as $group_choices
           | ($old_proxy.default // "") as $old_default
           | (if $chain_valid then "chain"
-             elif (($node_tags | index($old_default)) != null
+             elif ((($node_tags + $group_choices) | index($old_default)) != null
                 or $old_default == "proxy-auto"
                 or $old_default == "direct"
                 or $old_default == "block") then $old_default
@@ -99,7 +100,7 @@ magicnet_singbox_chain_apply() {
              else "block"
              end) as $proxy_default
           | (if ($node_tags | length) > 0
-             then (($node_tags + ["proxy-auto"]
+             then (($group_choices + $node_tags + ["proxy-auto"]
                + (if $chain_valid then ["chain"] else [] end)
                + ["direct", "block"]) | unique_strings)
              else ["block"]

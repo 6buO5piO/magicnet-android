@@ -57,3 +57,28 @@ test("the overview shortcut lets a translated choice submit raw selector and out
   expect(command).not.toMatch(/Google 服务|直连/);
   await expect(page.getByRole("button", { name: "直连 (direct) 已选择", exact: true })).toHaveAttribute("aria-pressed", "true");
 });
+
+test("primary and subscription groups precede optional system groups", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.ksu = {
+      spawn(command, _args, _options, callbackName) {
+        setTimeout(() => {
+          const callback = window[callbackName];
+          const isProxies = command.includes("api proxies");
+          const output = { proxies: {
+            proxy: { type: "Selector", now: "节点 A", all: ["订阅组", "节点 A", "proxy-auto", "direct"] },
+            "订阅组": { type: "Selector", now: "节点 A", all: ["节点 A", "direct"] },
+            "google-proxy": { type: "Selector", now: "proxy", all: ["proxy", "direct"] },
+          } };
+          if (isProxies) callback.stdout.emit("data", JSON.stringify(output));
+          callback.emit("exit", isProxies ? 0 : 1);
+        }, 0);
+      },
+    };
+  });
+  await page.goto("/#/proxies", { waitUntil: "networkidle" });
+  await expect(page.getByRole("heading", { name: "订阅组", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Google 服务", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "显示更多组（还有 1 组）" }).click();
+  await expect(page.getByRole("heading", { name: "Google 服务", exact: true })).toBeVisible();
+});

@@ -63,6 +63,7 @@ mod rules;
 mod selector_store;
 mod service;
 mod state;
+mod subscription_groups;
 mod subscriptions;
 mod tailscale_control;
 #[cfg(test)]
@@ -133,6 +134,9 @@ fn main() {
             Some("__singbox-launch") if args.len() == 1 => process::launch_singbox(&app),
             Some("__singbox-launch-worker") if args.len() == 1 => {
                 process::launch_singbox_worker(&app)
+            }
+            Some("__subscription-merge-groups") => {
+                subscription_groups::merge_files(&app, &args[1..])
             }
             Some("__module-update-worker") => {
                 module_update::worker(&app, &args[1..]).map_err(str::to_owned)

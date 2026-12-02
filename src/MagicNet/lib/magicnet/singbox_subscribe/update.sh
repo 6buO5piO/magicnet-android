@@ -1171,6 +1171,25 @@ magicnet_singbox_update_subscription_unlocked() {
         return 1
     fi
 
+    _group_setting="${MODDIR}/.config/sing-box/subscription.preserve-groups"
+    if [ -e "$_group_setting" ]; then
+        case "$(head -c 5 "$_group_setting")" in
+        on)
+            if ! magicnet_singbox_merge_subscription_groups "$_sources_file" "$_outbounds_file"; then
+                magicnet_singbox_update_status convert failed subscription_groups_invalid || true
+                magicnet_singbox_update_cleanup_stage
+                return 1
+            fi
+            ;;
+        off | "") ;;
+        *)
+            magicnet_singbox_update_status convert failed subscription_groups_invalid || true
+            magicnet_singbox_update_cleanup_stage
+            return 1
+            ;;
+        esac
+    fi
+
     info "Subscription update stage: validate"
     magicnet_singbox_update_status validate running none || true
     if ! (

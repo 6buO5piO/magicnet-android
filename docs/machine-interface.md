@@ -247,6 +247,9 @@ stdout, validates the complete envelope, and only then updates editor/state
 models. Errors show a sanitized machine error code, never raw inspector output.
 Generic issue reports continue to request redacted `sub.status`.
 
+`sub.inspect` includes `configuration.preserve_groups` (boolean), the setting
+for the next subscription update. Older modules omit it.
+
 `sub.inspect` shares the exact lifecycle projection used by `sub.status`; it
 adds `configuration` and `source_usage` only for this explicit request. Each
 `source_usage.id` is SHA-256 of the canonical HTTPS request URL: fragment is

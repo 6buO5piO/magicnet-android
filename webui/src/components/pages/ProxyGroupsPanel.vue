@@ -30,7 +30,7 @@ const groupQuery = ref("");
 const groupDelays = ref(new Map<string, NodeDelayEntry[]>());
 const pendingAction = ref<PendingProxyAction | null>(null);
 const selectionPlanCopied = ref(false);
-const groupLimit = ref(8);
+const extraGroupLimit = ref(0);
 const nodeLimits = ref(new Map<string, number>());
 let active = true;
 let disposed = false;
@@ -44,10 +44,26 @@ const pendingPlan = computed<ProxySelectionPlan | null>(() => {
   if (!action) return null;
   return buildProxySelectionPlan(action.group, action.node, groupDelays.value.get(action.group.name) || []);
 });
+const primaryGroups = computed(() => {
+  const groups = new Map(snapshot.value?.groups.map((group) => [group.name, group]));
+  const proxy = groups.get("proxy");
+  if (!proxy) return [];
+  const children = proxy.proxies.flatMap((name) => {
+    const group = groups.get(name);
+    return group && name !== "proxy-auto" ? [group] : [];
+  });
+  return [proxy, ...children];
+});
 const filteredGroups = computed(() => matchingProxyGroups(snapshot.value?.groups || [], groupQuery.value));
-const visibleGroups = computed(() => filteredGroups.value.slice(0, groupLimit.value));
+const visibleGroups = computed(() => {
+  const primary = groupQuery.value.trim() ? [] : primaryGroups.value;
+  const preferred = new Set(primary.map((group) => group.name));
+  const additional = filteredGroups.value.filter((group) => !preferred.has(group.name));
+  const initial = groupQuery.value.trim() || !primary.length ? 8 : 0;
+  return [...primary, ...additional.slice(0, initial + extraGroupLimit.value)];
+});
 watch(groupQuery, () => {
-  groupLimit.value = 8;
+  extraGroupLimit.value = 0;
   nodeLimits.value = new Map();
 });
 
@@ -316,7 +332,7 @@ onBeforeUnmount(() => {
           {{ t("显示更多节点（还有 {count} 个）", { count: remainingGroupNodes(group) }) }}
         </Button>
       </section>
-      <Button v-if="filteredGroups.length > visibleGroups.length" variant="outline" @click="groupLimit += 8">
+      <Button v-if="filteredGroups.length > visibleGroups.length" variant="outline" @click="extraGroupLimit += 8">
         {{ t("显示更多组（还有 {count} 组）", { count: filteredGroups.length - visibleGroups.length }) }}
       </Button>
     </div>

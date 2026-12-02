@@ -136,4 +136,12 @@ cmp "$tmp/disabled-before.sha256" "$tmp/disabled-after.sha256"
 jq '.outbounds[] | select(.tag == "custom-auto")' "$config" >"$tmp/custom-disabled.json"
 cmp "$tmp/custom-before.json" "$tmp/custom-disabled.json"
 
+# A group imported from a subscription remains selectable after chain policy is applied.
+jq '(.outbounds[] | select(.tag == "proxy")) |=
+    (.outbounds = (["custom-auto"] + .outbounds) | .default = "custom-auto")'     "$config" >"$tmp/with-group.json"
+cp "$tmp/with-group.json" "$config"
+magicnet_singbox_chain_apply "$config"
+jq -e 'any(.outbounds[]; .tag == "proxy" and .default == "custom-auto"
+    and .outbounds[0] == "custom-auto")' "$config" >/dev/null
+
 printf '%s\n' 'sing-box chain materialization and rollback test passed'

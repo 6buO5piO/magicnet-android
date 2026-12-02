@@ -136,6 +136,7 @@ export type SubscriptionState = {
   sourceUsage: SubscriptionSourceUsage[];
   userAgent: string;
   filters: string[];
+  preserveGroups: boolean | null;
   configuredCount: number;
   sourceMode: "url" | "local";
   updateRunning: boolean;

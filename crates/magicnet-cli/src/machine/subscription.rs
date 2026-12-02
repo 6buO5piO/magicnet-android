@@ -44,6 +44,8 @@ pub(super) fn cache_counts(path: &Path) -> (usize, usize) {
 
 pub(super) fn inspect(app: &App) -> Result<Value, MachineError> {
     let source = observe_sources(app)?;
+    let preserve_groups =
+        crate::subscription_groups::configured(app).map_err(|_| INSPECTION_ERROR)?;
     let user_agent = clean_module_lines_bounded(
         app,
         Path::new(".config/sing-box/subscription.user-agent"),
@@ -79,14 +81,15 @@ pub(super) fn inspect(app: &App) -> Result<Value, MachineError> {
     if transaction != app.moddir.join(SUBSCRIPTION_TRANSACTION).exists()
         || generation != crate::read_kv(app.moddir.join(SUBSCRIPTION_STATUS))
         || source != observe_sources(app)?
+        || preserve_groups
+            != crate::subscription_groups::configured(app).map_err(|_| INSPECTION_ERROR)?
     {
         return Err(MachineError {
             code: "machine.snapshot_changed",
             message: "subscription changed during observation",
         });
     }
-    data["configuration"] =
-        json!({"sing_box_urls": source.urls, "user_agent": user_agent, "filters": filters});
+    data["configuration"] = json!({"sing_box_urls": source.urls, "user_agent": user_agent, "filters": filters, "preserve_groups": preserve_groups});
     data["source_usage"] = json!(usage);
     Ok(envelope("sub.inspect", data))
 }

@@ -29,6 +29,7 @@ export const subscriptionDefaults: SubscriptionState = {
   sourceUsage: [],
   userAgent: "",
   filters: [],
+  preserveGroups: null,
   configuredCount: 0,
   sourceMode: "url",
   updateRunning: false,

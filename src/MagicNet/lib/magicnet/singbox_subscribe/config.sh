@@ -506,7 +506,7 @@ magicnet_singbox_sanitize_generated_config() {
     # shellcheck disable=SC2016
     (
         umask 077
-        "$_sanitize_jq" -L "$_sanitize_ai_lib" --rawfile configured_filters "$_sanitize_filter_file" -e 'include "ai-node-tags";
+        "$_sanitize_jq" -L "$_sanitize_ai_lib" --rawfile configured_filters "$_sanitize_filter_file" -e 'include "ai-node-tags"; include "selector-groups";
       def proxy_node_type:
         .type == "shadowsocks" or .type == "vmess" or .type == "vless" or .type == "trojan"
           or .type == "hysteria2" or .type == "anytls" or .type == "tuic" or .type == "socks";
@@ -652,6 +652,8 @@ magicnet_singbox_sanitize_generated_config() {
           | select(proxy_node)
           | .tag // empty]) as $node_tags
       | ($node_tags | prioritize_ai_tags) as $ai_tags
+      | ([$outbounds[] | select(.tag == "proxy")][0]) as $previous_proxy
+      | proxy_group_choices($previous_proxy; $deduped_outbounds) as $group_choices
       | .outbounds = ($deduped_outbounds
           | map(select(.tag as $tag | [
               "proxy", "proxy-auto", "chain", "chain-hop1", "chain-exit", "chain-auto",
@@ -660,7 +662,8 @@ magicnet_singbox_sanitize_generated_config() {
               "ai-chatgpt-auto", "ai-gemini-auto", "ai-grok-auto", "ai-claude-auto",
               "google-proxy", "youtube-proxy", "github-proxy", "discord-proxy", "netflix-proxy", "spotify-proxy", "twitter-proxy", "whatsapp-proxy", "telegram-proxy"
             ] | index($tag) == null))
-          | (proxy_outbounds($node_tags) + .)
+          | (proxy_outbounds($node_tags)
+              | map(if .tag == "proxy" then .outbounds = ($group_choices + .outbounds) else . end)) + .
           | if any(.tag == "dns-guard") then .
             else . + [{"type": "selector", "tag": "dns-guard", "outbounds": ["proxy", "block", "direct"], "default": "proxy"}]
             end
@@ -684,6 +687,28 @@ magicnet_singbox_sanitize_generated_config() {
     unset _sanitize_config_file _sanitize_jq _sanitize_filter_file _sanitize_tmp_file _sanitize_rc _sanitize_return
     return 1
 }
+
+magicnet_singbox_merge_subscription_groups() (
+    _group_sources="$1"
+    _group_outbounds="$2"
+    if [ "$(awk 'NF { count++ } END { print count + 0 }' "$_group_sources")" != 1 ]; then
+        error "Preserving subscription groups requires one subscription source"
+        return 1
+    fi
+    IFS= read -r _group_source <"$_group_sources" || return 1
+    # Link lists are not Clash documents. Some provider YAML uses an inline
+    # mapping or proxy-providers, so also recognize the group key itself.
+    if ! magicnet_singbox_source_is_clash "$_group_source" &&
+        ! grep -q 'proxy-groups' "$_group_source"; then
+        return 0
+    fi
+    umask 077
+    _group_candidate="${_group_outbounds}.groups"
+    trap 'rm -f "$_group_candidate"' 0
+    timeout 15 "${MODDIR}/cli" __subscription-merge-groups "$_group_source" "$_group_outbounds" >"$_group_candidate" ||
+        return 1
+    [ -s "$_group_candidate" ] && mv -f "$_group_candidate" "$_group_outbounds"
+)
 
 magicnet_singbox_update_config_with_nodes() (
     _config_file=$(magicnet_singbox_subscription_config_file)
