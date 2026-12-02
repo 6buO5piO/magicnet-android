@@ -49,7 +49,6 @@ test("the overview shortcut lets a translated choice submit raw selector and out
   await expect(page.getByRole("heading", { name: "Google 服务", exact: true })).toBeVisible();
   await page.getByPlaceholder("搜索代理组或节点").fill("直连");
   await page.getByRole("button", { name: "直连 (direct)", exact: true }).click();
-  await page.getByRole("button", { name: "确认切换", exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.__proxyCommands.length)).toBe(1);
   const command = await page.evaluate(() => window.__proxyCommands[0]);
   expect(command).toContain("google-proxy");

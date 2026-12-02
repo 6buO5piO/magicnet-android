@@ -62,6 +62,11 @@ test("prototype-named groups survive refresh, latency updates and raw-tag select
     await expect(group(name).getByRole("heading", { name, exact: true })).toBeVisible();
   }
 
+  for (const name of ["constructor", "__proto__"]) {
+    const section = group(name);
+    if (await section.getAttribute("open") === null) await section.locator(":scope > summary").click();
+    await section.getByText("测速与诊断", { exact: true }).click();
+  }
   await group("constructor").getByRole("button", { name: "测速本组", exact: true }).click();
   await expect(group("constructor").getByRole("button", { name: "使用最快", exact: true })).toBeEnabled();
   await expect(groups).toHaveCount(4);
@@ -71,7 +76,6 @@ test("prototype-named groups survive refresh, latency updates and raw-tag select
   await expect(group("constructor").getByRole("button", { name: "使用最快", exact: true })).toBeEnabled();
 
   await group("constructor").getByRole("button", { name: "使用最快", exact: true }).click();
-  await page.getByRole("button", { name: "确认切换", exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.__proxyCommands)).toEqual([
     await page.evaluate(() => window.__expectedSelection),
   ]);

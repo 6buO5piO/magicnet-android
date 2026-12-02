@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseProxyGroupsSnapshot } from "./src/composables/proxyGroupParsers.ts";
-import { buildProxySelectionPlan } from "./src/components/pages/proxySelectionPlan.ts";
 
 test("native /proxies groups expose all members for selection and group testing", () => {
   const snapshot = parseProxyGroupsSnapshot(JSON.stringify({
@@ -16,11 +15,6 @@ test("native /proxies groups expose all members for selection and group testing"
     { name: "proxy", type: "Selector", now: "auto", proxies: ["auto", "US node", "日本"] },
     { name: "auto", type: "URLTest", now: "US node", proxies: ["US node", "日本"] },
   ]);
-  const plan = buildProxySelectionPlan(snapshot.groups[0], "US node", [{
-    node: "US node", summary: "40ms", delayMillis: 40, quality: "fast",
-  }]);
-  assert.equal(plan.status, "ready");
-  assert.deepEqual(plan.warnings, []);
 });
 
 test("provider and legacy group responses retain proxies member support", () => {

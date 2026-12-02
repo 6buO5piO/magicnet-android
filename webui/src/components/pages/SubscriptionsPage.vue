@@ -12,7 +12,6 @@ import {
   Trash2,
 } from "lucide-vue-next";
 import { computed, nextTick, ref, shallowRef, watch } from "vue";
-import Card from "@/components/ui/Card.vue";
 import Button from "@/components/ui/Button.vue";
 import ConfirmPanel from "@/components/ui/ConfirmPanel.vue";
 import PageHeader from "@/components/ui/PageHeader.vue";
@@ -80,9 +79,10 @@ const summaryCopied = ref(false);
 const subscriptionFileInput = ref<HTMLInputElement | null>(null);
 const userAgentCardRef = ref<InstanceType<typeof SubscriptionUserAgentCard> | null>(null);
 const preserveGroups = computed(() => state.subscriptions.preserveGroups);
+const changingGroups = computed(() => isRunning('set-subscription-groups'));
 const subscriptionReady = computed(() => state.subscriptionReadStatus === "ready");
 const isLocalSource = computed(() => state.subscriptions.sourceMode === "local");
-const canWrite = computed(() => state.hasKsu && subscriptionReady.value
+const canWrite = computed(() => state.hasKsu && subscriptionReady.value && !changingGroups.value
   && !state.busy && state.queueDepth === 0 && !backgroundTaskBlocksLaunch(state.backgroundTask));
 const readNotice = computed(() => !state.hasKsu
   ? t("在模块管理器中打开后可以读取和保存订阅。现在可以先编辑链接。")
@@ -232,10 +232,17 @@ async function clearSubscriptions(): Promise<void> {
 
 async function setPreserveGroups(): Promise<void> {
   const enabled = preserveGroups.value;
-  if (!canWrite.value || enabled === null || lifecycleRunning.value || sourceWriteRunning.value) return;
+  if (!canWrite.value || enabled === null || lifecycleRunning.value || sourceWriteRunning.value || (!enabled && sourceCount.value > 1)) return;
   await withAction("set-subscription-groups", async () => {
+    actionMessage.value = "";
     const result = await runCli(`sub groups set ${enabled ? "off" : "on"}`, t("保留订阅自带策略组"));
-    if (!execFailed(result)) await refreshSubs(true);
+    if (execFailed(result)) {
+      showActionMessage(t("策略组设置保存失败。"));
+      return;
+    }
+    if (await refreshSubs(true) && preserveGroups.value === !enabled && configured.value) {
+      await startBackgroundCli("sub update-all", t("更新订阅"), "", "sub update-all");
+    }
   });
 }
 
@@ -497,18 +504,18 @@ async function copySummary(): Promise<void> {
       <details class="settings-section">
         <summary><span><Settings2 :size="17" />{{ t("订阅设置") }}</span><ChevronDown :size="17" /></summary>
         <div class="subscription-settings-content">
-          <Card v-if="subscriptionReady && preserveGroups !== null">
-            <h3 class="text-base font-semibold">{{ t("保留订阅自带策略组") }}</h3>
-            <p class="my-2 text-sm text-[var(--mn-ink-muted)]">
-              {{ t("适用于单个 Clash/Mihomo 订阅中的 select 和 url-test 组。设置在下次更新订阅时生效。") }}
-            </p>
+          <div v-if="subscriptionReady && preserveGroups !== null" class="subscription-group-setting">
+            <div class="min-w-0">
+              <h3 class="text-sm font-semibold">{{ t("保留订阅自带策略组") }}</h3>
+              <p class="mt-1 text-xs text-[var(--mn-ink-muted)]">{{ t("适用于单个 Clash/Mihomo 订阅。已有来源会立即更新。") }}</p>
+            </div>
             <Button size="sm" variant="outline" :aria-label="t('保留订阅自带策略组')"
               :aria-pressed="preserveGroups"
-              :disabled="!canWrite || lifecycleRunning || sourceWriteRunning"
-              :loading="isRunning('set-subscription-groups')" @click="setPreserveGroups">
+              :disabled="!canWrite || lifecycleRunning || sourceWriteRunning || (!preserveGroups && sourceCount > 1)"
+              :loading="changingGroups" @click="setPreserveGroups">
               {{ preserveGroups ? t("已开启") : t("已关闭") }}
             </Button>
-          </Card>
+          </div>
           <SubscriptionScheduleCard />
           <SubscriptionFilterCard :configured="configured" />
           <SubscriptionUserAgentCard ref="userAgentCardRef" :configured="configured" />
@@ -519,6 +526,8 @@ async function copySummary(): Promise<void> {
 </template>
 
 <style scoped>
+.subscription-group-setting { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; }
+.subscription-group-setting :deep(button) { flex-shrink: 0; }
 .subscriptions-page { width: 100%; max-width: 832px; min-width: 0; margin: 0 auto; }
 .subscription-read-notice { margin: 20px 0; padding: 18px 20px; border-radius: var(--mn-radius-md); background: var(--mn-surface-sunken); color: var(--mn-ink-soft); }
 .subscription-read-notice h3 { margin: 0; font-size: .9375rem; font-weight: 600; }

@@ -3,10 +3,10 @@ import { subscriptionData } from "../machine-fixtures.mjs";
 
 // Exercise the real command queue and subscription parser through the native
 // callback protocol. No device commands or network subscriptions are executed.
-async function mount(page, schedule = {}, groupSetting) {
+async function mount(page, schedule = {}, groupSetting, urls = []) {
   await page.addInitScript((data) => {
     localStorage.setItem("magicnet.webui.onboarding.v1", "dismissed");
-    window.__settings = { data, held: [], writes: [], holdWrites: true, failReads: false };
+    window.__settings = { data, held: [], writes: [], launches: [], holdWrites: true, failReads: false };
     window.ksu = { spawn(command, _args, _options, callbackName) {
       const write = command.match(/sub (user-agent|filter|schedule|groups) (set ([A-Za-z0-9+/=]+)|clear)/);
       const respond = () => {
@@ -24,6 +24,8 @@ async function mount(page, schedule = {}, groupSetting) {
             if (write[1] === "user-agent") fixture.data.configuration.user_agent = decoded;
             else fixture.data.configuration.filters = decoded.trim().split("\n").filter(Boolean);
           }
+        } else if (command.includes("sub update-all")) {
+          fixture.launches.push(command);
         } else if (command.includes("--json sub inspect")) {
           if (fixture.failReads) { callback.emit("exit", 1); return; }
           callback.stdout.emit("data", JSON.stringify({ schema: 1, ok: true, command: "sub.inspect", data: fixture.data }));
@@ -34,8 +36,8 @@ async function mount(page, schedule = {}, groupSetting) {
       else setTimeout(respond, 0);
     } };
   }, subscriptionData({
-    source: { mode: "remote_url", configured_count: 0 },
-    configuration: { sing_box_urls: [], user_agent: "", filters: [], preserve_groups: groupSetting },
+    source: { mode: "remote_url", configured_count: urls.length },
+    configuration: { sing_box_urls: urls, user_agent: "", filters: [], preserve_groups: groupSetting },
     schedule: { interval_hours: "off", enabled: false, owner: "none", running: false, owner_valid: true, ...schedule },
   }));
   await page.goto("/#/subs", { waitUntil: "networkidle" });
@@ -176,4 +178,14 @@ test("group preservation reflects the confirmed device setting", async ({ page }
   await releaseWrite(page, toggle);
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
   await expect.poll(() => page.evaluate(() => window.__settings.writes)).toEqual(["sub groups set on"]);
+});
+
+test("changing group preservation launches one refresh for an existing source", async ({ page }) => {
+  await mount(page, {}, false, ["https://fixture.example.invalid/sub"]);
+  const toggle = page.getByRole("button", { name: "保留订阅自带策略组" });
+  await toggle.click();
+  await expect.poll(() => page.evaluate(() => window.__settings.launches.length)).toBe(0);
+  await releaseWrite(page, toggle);
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => page.evaluate(() => window.__settings.launches.length)).toBe(1);
 });
