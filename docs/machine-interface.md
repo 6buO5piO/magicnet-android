@@ -34,6 +34,8 @@ During an ongoing outage, the next eligible attempt resumes after the last candi
 
 The `manual_connectivity_check` capability advertises the human command `cli connectivity check`. It performs a real, serialized check without triggering repair, subscription refresh, or restart. Successful manual selector changes request a fresh check after releasing the configuration lock. There is no corresponding `--json` mutation: ordinary machine status reads remain cached and network-free.
 
+On managed configurations, operators can set `.config/magicnet/proxy-bootstrap-dns.json` before `cli config apply` when a subscription provider specifies a dedicated TCP resolver for its node hostnames. The file accepts one object with `domain_suffix`, `server`, and integer `port` fields, for example `{"domain_suffix":"nodes.example.org","server":"resolver.example.org","port":5353}`. Use the resolver you trust for that provider. Subdomains and the exact suffix use the dedicated resolver during outbound bootstrap. Explicit outbound resolvers take priority. Application DNS and the ordinary bootstrap resolver keep their existing policies. Removing the file and applying again withdraws the managed resolver. Subscription updates and service startup use the same materialization. The privacy-safe DNS status continues to describe the configured application DNS profile.
+
 ## Envelope
 
 Successful responses use one JSON object on stdout:

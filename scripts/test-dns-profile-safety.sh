@@ -214,6 +214,65 @@ done
 
 rm -f "$MODDIR/.config/sing-box/standalone-config"
 
+policy="$MODDIR/.config/magicnet/proxy-bootstrap-dns.json"
+config="$MODDIR/.config/sing-box/config.json"
+mkdir -p "$MODDIR/.config/magicnet"
+cat >"$config" <<'EOF'
+{
+  "outbounds": [
+    {"type":"shadowsocks","tag":"first","server":"A.Provider.example."},
+    {"type":"vmess","tag":"apex","server":"provider.example"},
+    {"type":"shadowsocks","tag":"unrelated","server":"otherprovider.example"},
+    {"type":"vless","tag":"explicit","server":"b.provider.example","domain_resolver":"manual-resolver"},
+    {"type":"direct","tag":"direct","server":"provider.example"}
+  ]
+}
+EOF
+printf '%s\n' '{"domain_suffix":"Provider.example.","server":"Dns.example.","port":8053}' >"$policy"
+MAGICNET_DNS_PROFILE=default magicnet_dns_apply_singbox
+jq -e '
+  (.dns.servers | map(select(.tag == "magicnet-proxy-bootstrap-dns"))) ==
+    [{type:"tcp",tag:"magicnet-proxy-bootstrap-dns",server:"dns.example",
+      server_port:8053,domain_resolver:"bootstrap-local-dns"}]
+  and [.outbounds[].domain_resolver] ==
+    ["magicnet-proxy-bootstrap-dns","magicnet-proxy-bootstrap-dns",null,"manual-resolver",null]
+  and .route.default_domain_resolver == "bootstrap-local-dns"
+  and .dns.final == "doh-cloudflare"
+  and ([.dns.rules[] | select(.server == "magicnet-proxy-bootstrap-dns")] | length) == 0
+' "$config" >/dev/null
+cp "$config" "$WORK/provider-policy-applied.json"
+MAGICNET_DNS_PROFILE=default magicnet_dns_apply_singbox
+cmp "$WORK/provider-policy-applied.json" "$config"
+
+# Simulate the next subscription generation supplying a new hostname.
+jq '.outbounds += [{type:"trojan",tag:"new",server:"new.provider.example"}]' \
+  "$config" >"$WORK/next-generation.json"
+mv "$WORK/next-generation.json" "$config"
+MAGICNET_DNS_PROFILE=default magicnet_dns_apply_singbox
+jq -e '[.outbounds[] | select(.tag=="new") | .domain_resolver] == ["magicnet-proxy-bootstrap-dns"]' \
+  "$config" >/dev/null
+cp "$WORK/provider-policy-applied.json" "$config"
+
+for invalid in '' '[]' \
+  '{"domain_suffix":"*.provider.example","server":"dns.example","port":8053}' \
+  '{"domain_suffix":"provider.example","server":"tcp://dns.example","port":8053}' \
+  '{"domain_suffix":"provider.example","server":"dns.example","port":0}' \
+  '{"domain_suffix":"provider.example","server":"dns.example","port":65536}' \
+  '{"domain_suffix":"provider.example","server":"dns.example","port":53.1}'; do
+  printf '%s\n' "$invalid" >"$policy"
+  if MAGICNET_DNS_PROFILE=default magicnet_dns_apply_singbox 2>"$WORK/invalid-bootstrap.log"; then
+    printf 'malformed proxy bootstrap policy was accepted\n' >&2
+    exit 1
+  fi
+  cmp "$WORK/provider-policy-applied.json" "$config"
+done
+rm "$policy"
+MAGICNET_DNS_PROFILE=default magicnet_dns_apply_singbox
+jq -e '
+  [.outbounds[].domain_resolver] == [null,null,null,"manual-resolver",null]
+  and [.dns.servers[] | select(.tag == "magicnet-proxy-bootstrap-dns")] == []
+' "$config" >/dev/null
+
 if [ "$with_routing_assets" -eq 1 ]; then
   command -v sing-box >/dev/null 2>&1 || {
     printf 'prepared DNS checks require sing-box and rule-set assets\n' >&2

@@ -48,8 +48,18 @@ magicnet_dns_apply_singbox() {
     if [ "$_profile" = default ] && [ -f "${_config%/*}/standalone-config" ]; then
         _standalone_dns=1
     fi
+    _proxy_bootstrap_policy=/dev/null
+    _proxy_bootstrap_path="${MODDIR}/.config/magicnet/proxy-bootstrap-dns.json"
+    if [ "$_standalone_dns" = 0 ] && { [ -e "$_proxy_bootstrap_path" ] || [ -L "$_proxy_bootstrap_path" ]; }; then
+        if [ ! -f "$_proxy_bootstrap_path" ] || [ -L "$_proxy_bootstrap_path" ] ||
+            ! [ "$(wc -c <"$_proxy_bootstrap_path")" -le 4096 ]; then
+            return 1
+        fi
+        _proxy_bootstrap_policy="$_proxy_bootstrap_path"
+    fi
     magicnet_jq_install_config "$_config" "$_tmp" "$_jq" --arg profile "$_profile" --arg bootstrap_server "$_bootstrap_server" \
         --argjson standalone_dns "$_standalone_dns" \
+        --arg proxy_bootstrap_path "$_proxy_bootstrap_policy" --slurpfile proxy_bootstrap "$_proxy_bootstrap_policy" \
         --argjson dns_capture_singbox_mark "$(magicnet_dns_capture_singbox_mark)" -e '
       def cf_udp($tag; $server):
         {"type":"udp","tag":$tag,"server":$server,"detour":"proxy"};
@@ -73,6 +83,38 @@ magicnet_dns_apply_singbox() {
         elif $profile == "cloudflare-dot" then cf_tls($tag; $server)
         else cf_https($tag; $server)
         end;
+      def normalize_domain: ascii_downcase | sub("\\.$"; "");
+      def hostname:
+        type == "string" and length <= 253
+        and (normalize_domain | split(".") | all(test("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")));
+      def proxy_bootstrap_policy:
+        if $proxy_bootstrap_path == "/dev/null" then null
+        elif ($proxy_bootstrap | length) == 1
+          and ($proxy_bootstrap[0] | type == "object" and keys == ["domain_suffix", "port", "server"]
+            and (.domain_suffix | hostname)
+            and (.server | hostname)
+            and (.port | type == "number" and . == floor and . >= 1 and . <= 65535))
+        then $proxy_bootstrap[0]
+        else error("invalid proxy bootstrap DNS policy")
+        end;
+      def apply_proxy_bootstrap:
+        "magicnet-proxy-bootstrap-dns" as $tag
+        | proxy_bootstrap_policy as $policy
+        | .dns.servers |= map(select(.tag != $tag))
+        | if $policy == null then .
+          else .dns.servers += [{type:"tcp",tag:$tag,server:($policy.server | normalize_domain),
+            server_port:$policy.port,domain_resolver:"bootstrap-local-dns"}]
+          end
+        | ($policy.domain_suffix // "" | normalize_domain) as $suffix
+        | if (.outbounds | type) == "array" then
+            .outbounds |= map(
+              (if .domain_resolver == $tag then del(.domain_resolver) else . end)
+              | if $policy != null and (has("domain_resolver") | not)
+                and (.type | IN("shadowsocks","vmess","vless","trojan","hysteria","hysteria2","tuic",
+                  "anytls","socks","http","ssh","naive")) and (.server | type) == "string"
+                and (.server | normalize_domain | . == $suffix or endswith("." + $suffix))
+                then .domain_resolver = $tag else . end)
+          else . end;
       # An absent/empty standalone resolver graph is intentional. Do not
       # iterate null, invent resolvers, or enable a DNS cache for that config.
       # Reject malformed fields instead of silently treating false as null.
@@ -123,6 +165,7 @@ magicnet_dns_apply_singbox() {
       | if ((.route.default_domain_resolver // "") == "" and (.dns.final // "") != "") then
           .route.default_domain_resolver = (if $standalone_dns == 1 then .dns.final else "bootstrap-local-dns" end)
         else . end
+      | if $standalone_dns == 0 then apply_proxy_bootstrap else . end
       # sing-box 1.14 adds per-query timeout, optimistic DNS caching and DNS
       # cache persistence. Apply conservative defaults only when the user has
       # not made an explicit choice. A disabled cache remains disabled.
@@ -142,7 +185,7 @@ magicnet_dns_apply_singbox() {
       end
     ' "$_config"
     _rc=$?
-    unset _profile _bootstrap_server _config _jq _tmp _standalone_dns
+    unset _profile _bootstrap_server _config _jq _tmp _standalone_dns _proxy_bootstrap_policy _proxy_bootstrap_path
     return "$_rc"
 }
 

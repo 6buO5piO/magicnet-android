@@ -655,6 +655,7 @@ magicnet_singbox_try_fetch_subscription() (
                 continue
                 ;;
             22:408|22:429|22:500|22:502|22:503|22:504|6:*|7:*|18:*|28:*|52:*|55:*|56:*|92:*|124:*) ;;
+            22:522) warn "Subscription HTTP status: 522" ;;
             22:404|22:410)
                 warn "Subscription HTTP status: $_fetch_http"
                 # A missing subscription must not be re-imported from cache.

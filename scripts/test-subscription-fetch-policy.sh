@@ -52,7 +52,9 @@ if [ "${forbid:-0}" = 1 ]; then
   printf '403\n\n'
   exit 22
 fi
-if [ -n "${MAGICNET_FETCH_HTTP_ERROR:-}" ]; then
+if [ -n "${MAGICNET_FETCH_HTTP_ERROR:-}" ] &&
+  { [ "${MAGICNET_FETCH_HTTP_ERROR_ONCE:-0}" != 1 ] ||
+    [ "$(grep -c '^curl ' "$MAGICNET_FETCH_TEST_LOG")" -eq 1 ]; }; then
   printf 'HTTP/2 %s\r\n\r\n' "$MAGICNET_FETCH_HTTP_ERROR" >"$headers"
   : >"$body"
   printf '%s\n\n' "$MAGICNET_FETCH_HTTP_ERROR"
@@ -177,6 +179,12 @@ if grep -q -- '--proxy' "$tmp/log"; then
   exit 1
 fi
 test "$(cat "$tmp/direct")" = ok
+: >"$tmp/log"
+MAGICNET_FETCH_HTTP_ERROR=522 MAGICNET_FETCH_HTTP_ERROR_ONCE=1 PATH="$tmp/bin:$PATH" \
+  magicnet_singbox_try_fetch_subscription https://example.invalid/sub "$tmp/origin-timeout" 2 7
+test "$(grep -c '^curl ' "$tmp/log")" -eq 2
+grep -q '^warn Subscription HTTP status: 522$' "$tmp/log"
+test "$(cat "$tmp/origin-timeout")" = ok
 : >"$tmp/log"
 PATH="$tmp/bin:$PATH" \
   magicnet_singbox_try_fetch_subscription HTTPS://example.invalid/sub "$tmp/uppercase" 2 7
