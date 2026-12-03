@@ -71,6 +71,11 @@ ai=$(cat "$MODDIR/selected-ai-proxy")
 restricted=$(cat "$MODDIR/selected-restricted-ai")
 members='"node-a"'
 test ! -f "$MODDIR/allow-failover" || members='"node-a","node-b"'
+extra_nodes=
+if test -f "$MODDIR/rotate-failover"; then
+  members='"node-a","node-b","node-c","node-d","node-e"'
+  extra_nodes=',"node-c":{"type":"VMess"},"node-d":{"type":"VMess"},"node-e":{"type":"VMess"}'
+fi
 group_json() {
   case "$1" in
     proxy) printf '{"type":"Selector","now":"%s","all":[%s]}' "$proxy" "$members" ;;
@@ -87,7 +92,7 @@ case "$url" in
     printf '{"proxies":{"proxy":'; group_json proxy
     printf ',"ai-proxy":'; group_json ai-proxy
     printf ',"restricted-ai":'; group_json restricted-ai
-    printf ',"node-a":{"type":"VMess"},"node-b":{"type":"VMess"}}}'; exit 0 ;;
+    printf ',"node-a":{"type":"VMess"},"node-b":{"type":"VMess"}%s}}' "$extra_nodes"; exit 0 ;;
   */proxies/*/delay\?*) ;;
   */proxies/*)
     group=${url##*/}
@@ -115,7 +120,7 @@ case "$url" in
     esac
     case "$url" in
       */proxies/proxy/delay*) selected=$proxy ;;
-      */proxies/node-b/delay*) selected=node-b ;;
+      */proxies/node-?/delay*) selected=${url%/delay*}; selected=${selected##*/} ;;
       *) selected=node-a ;;
     esac
     reason= status=null
@@ -125,6 +130,7 @@ case "$url" in
       down:*) reason=timeout ;;
       dns:*) reason=transport_failure ;;
       masked:node-a:*|failover:node-a:*|verify-fails:node-a:*) reason=timeout ;;
+      rotate:node-[a-d]:*) reason=timeout ;;
       google:*google.com*) reason=http_status; status=500 ;;
     esac
     if test -n "$reason"; then
@@ -137,6 +143,7 @@ case "$url" in
     case "$mode:$proxy:$url" in
       dns:*) printf '000 0.001'; exit 6 ;;
       down:*|mixed-down:*|verify-fails:*|failover:node-a:*) printf '000 0.010'; exit 28 ;;
+      rotate:node-[a-d]:*) printf '000 0.010'; exit 28 ;;
       google:*google.com*) printf '500 0.003' ;;
       *) printf '204 0.004' ;;
     esac ;;
@@ -1269,6 +1276,49 @@ fn connectivity_direct_or_unknown_clash_mode_disables_automatic_selector_and_lif
         assert!(!fixture.root.join("selector-changes").exists());
         assert!(!fixture.root.join("actions").exists());
     }
+}
+
+#[test]
+fn connectivity_failover_resumes_after_three_failed_candidates_in_a_later_process() {
+    let fixture = Fixture::new();
+    fs::write(fixture.root.join("rotate-failover"), "").unwrap();
+    fs::write(fixture.root.join("mode"), "rotate").unwrap();
+    fixture.config(serde_json::json!({
+        "inbounds":[{"type":"mixed","listen":"127.0.0.1","listen_port":7892}],
+        "outbounds":[
+            {"type":"selector","tag":"proxy","outbounds":["node-a","node-b","node-c","node-d","node-e"]},
+            {"type":"vmess","tag":"node-a"},{"type":"vmess","tag":"node-b"},
+            {"type":"vmess","tag":"node-c"},{"type":"vmess","tag":"node-d"},
+            {"type":"vmess","tag":"node-e"}
+        ]
+    }));
+    fixture.run(&["connectivity", "tick"]);
+    fixture.edit_state(&[("next_uptime", "0")]);
+    fixture.run(&["connectivity", "tick"]);
+    assert_eq!(fixture.status()["action_status"], "failed");
+    assert_eq!(fixture.selected("proxy"), "node-a");
+    assert_eq!(fixture.state()["failover_cursor"], "4");
+    assert_eq!(fixture.calls(), 14);
+    let calls = fs::read_to_string(fixture.root.join("calls")).unwrap();
+    for node in ["node-b", "node-c", "node-d"] {
+        assert_eq!(calls.matches(&format!("/proxies/{node}/delay")).count(), 2);
+    }
+    assert!(!calls.contains("/proxies/node-e/delay"));
+
+    // Resume the next failover window after the existing cooldown and
+    // intervening lifecycle stage, keeping the previous process's cursor.
+    fixture.edit_state(&[
+        ("next_uptime", "0"),
+        ("action_uptime", "0"),
+        ("recovery_stage", "3"),
+    ]);
+    fixture.run(&["connectivity", "tick"]);
+    assert_eq!(fixture.status()["status"], "online");
+    assert_eq!(fixture.status()["action_status"], "ok");
+    assert_eq!(fixture.selected("proxy"), "node-e");
+    assert_eq!(fixture.calls(), 23);
+    assert_eq!(fixture.state()["failover_cursor"], "0");
+    assert!(fixture.status().get("failover_cursor").is_none());
 }
 
 #[test]

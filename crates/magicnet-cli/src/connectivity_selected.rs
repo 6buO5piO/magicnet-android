@@ -206,7 +206,13 @@ fn selector<'a>(snapshot: &'a Snapshot, group: &str) -> Option<(&'a Value, &'a V
     .then_some((configured, observed))
 }
 
-fn candidates(snapshot: &Snapshot) -> Option<(String, Vec<String>)> {
+#[derive(Debug, PartialEq, Eq)]
+struct Candidate<'a> {
+    tag: &'a str,
+    next_index: usize,
+}
+
+fn candidates(snapshot: &Snapshot, cursor: usize) -> Option<(&str, Vec<Candidate<'_>>)> {
     let (configured, observed) = selector(snapshot, "proxy")?;
     let current = observed["now"].as_str()?;
     if !eligible_leaf(snapshot, current)
@@ -215,21 +221,32 @@ fn candidates(snapshot: &Snapshot) -> Option<(String, Vec<String>)> {
     {
         return None;
     }
-    let mut candidates = Vec::new();
-    for member in configured["outbounds"].as_array()? {
+    let members = configured["outbounds"].as_array()?;
+    let count = members.len();
+    let mut candidates: Vec<Candidate<'_>> = Vec::new();
+    for (index, member) in members
+        .iter()
+        .enumerate()
+        .cycle()
+        .skip(cursor % count)
+        .take(count)
+    {
         let Some(tag) = member.as_str() else { continue };
         if tag != current
             && contains_member(observed, "all", tag)
             && eligible_leaf(snapshot, tag)
-            && !candidates.iter().any(|item| item == tag)
+            && !candidates.iter().any(|item| item.tag == tag)
         {
-            candidates.push(tag.to_string());
+            candidates.push(Candidate {
+                tag,
+                next_index: (index + 1) % count,
+            });
             if candidates.len() == MAX_CANDIDATES {
                 break;
             }
         }
     }
-    (!candidates.is_empty()).then(|| (current.to_string(), candidates))
+    (!candidates.is_empty()).then_some((current, candidates))
 }
 
 fn affected_selectors(snapshot: &Snapshot, previous: &str, selected: &str) -> Option<Vec<String>> {
@@ -313,7 +330,7 @@ pub(super) fn attempt(
         state.publish(app)?;
         return Ok(true);
     }
-    let Some((previous, candidates)) = candidates(&original) else {
+    let Some((previous, candidates)) = candidates(&original, state.failover_cursor) else {
         return Ok(false);
     };
     if !automatic_mode(app) {
@@ -327,13 +344,14 @@ pub(super) fn attempt(
         if cancelled() || Instant::now() >= deadline || !same_request(app, state, clock) {
             break;
         }
-        let primary = strict_probe(app, &candidate, TARGET);
+        let primary = strict_probe(app, candidate.tag, TARGET);
         if cancelled() || Instant::now() >= deadline {
             break;
         }
-        let secondary = strict_probe(app, &candidate, SECONDARY_TARGET);
+        let secondary = strict_probe(app, candidate.tag, SECONDARY_TARGET);
+        state.failover_cursor = candidate.next_index;
         if primary.ok && secondary.ok {
-            selected = Some(candidate);
+            selected = Some(candidate.tag);
             break;
         }
     }
@@ -369,13 +387,13 @@ pub(super) fn attempt(
         || !matches!(routes.status, "present" | "not_required")
         || current.config != original.config
         || selector(&current, "proxy").and_then(|(_, group)| group["now"].as_str())
-            != Some(previous.as_str())
+            != Some(previous)
     {
         state.action_status = "conflict";
         state.publish(app)?;
         return Ok(true);
     }
-    let Some(groups) = affected_selectors(&current, &previous, &selected) else {
+    let Some(groups) = affected_selectors(&current, previous, selected) else {
         state.action_status = "conflict";
         state.publish(app)?;
         return Ok(true);
@@ -388,7 +406,7 @@ pub(super) fn attempt(
             apply_failed = true;
             break;
         }
-        match change_selector_locked(app, &guard, &group, &selected, Some(&previous)) {
+        match change_selector_locked(app, &guard, &group, selected, Some(previous)) {
             Ok(change) => changes.push(change),
             Err(error) => {
                 inner_rollback_failed = error.starts_with("selector.rollback_failed;");

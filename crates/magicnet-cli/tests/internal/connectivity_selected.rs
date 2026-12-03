@@ -70,20 +70,26 @@ fn strict_failures_are_conclusive_only_when_the_core_returned_a_supported_result
 fn failover_candidates_are_real_members_of_both_configured_and_live_groups() {
     let mut snapshot = inventory();
     assert_eq!(
-        candidates(&snapshot),
-        Some(("node-a".into(), vec!["node-b".into()]))
+        candidates(&snapshot, 0),
+        Some((
+            "node-a",
+            vec![Candidate {
+                tag: "node-b",
+                next_index: 0
+            }]
+        ))
     );
     snapshot.proxies["proxies"]["proxy"]["all"] = json!(["node-a"]);
-    assert!(candidates(&snapshot).is_none());
+    assert!(candidates(&snapshot, 0).is_none());
     snapshot = inventory();
     snapshot.config["outbounds"][0]["outbounds"] = json!(["node-a"]);
-    assert!(candidates(&snapshot).is_none());
+    assert!(candidates(&snapshot, 0).is_none());
     snapshot = inventory();
     snapshot.proxies["proxies"]["node-b"]["type"] = json!("Selector");
-    assert!(candidates(&snapshot).is_none());
+    assert!(candidates(&snapshot, 0).is_none());
     snapshot = inventory();
     snapshot.config["outbounds"][6]["detour"] = json!("node-a");
-    assert!(candidates(&snapshot).is_none());
+    assert!(candidates(&snapshot, 0).is_none());
 }
 
 #[test]
@@ -98,18 +104,18 @@ fn direct_block_automatic_groups_and_chain_members_are_never_failover_candidates
     ] {
         let mut snapshot = inventory();
         snapshot.config["outbounds"][6]["type"] = json!(kind);
-        assert!(candidates(&snapshot).is_none(), "{kind}");
+        assert!(candidates(&snapshot, 0).is_none(), "{kind}");
     }
     let mut snapshot = inventory();
     snapshot.config["outbounds"][6]["tag"] = json!("magicnet-chain-node-b");
     snapshot.config["outbounds"][0]["outbounds"] = json!(["node-a", "magicnet-chain-node-b"]);
     snapshot.proxies["proxies"]["proxy"]["all"] = json!(["node-a", "magicnet-chain-node-b"]);
     snapshot.proxies["proxies"]["magicnet-chain-node-b"] = json!({"type":"VMess"});
-    assert!(candidates(&snapshot).is_none());
+    assert!(candidates(&snapshot, 0).is_none());
     let mut snapshot = inventory();
     snapshot.proxies["proxies"]["proxy"]["now"] = json!("ai-proxy");
     assert!(
-        candidates(&snapshot).is_none(),
+        candidates(&snapshot, 0).is_none(),
         "nested selection must not cross group boundaries"
     );
 }
@@ -133,7 +139,12 @@ fn candidate_limit_and_related_selectors_preserve_individual_group_policy() {
         snapshot.proxies["proxies"][tag] = json!({"type":"VMess"});
     }
     assert_eq!(
-        candidates(&snapshot).unwrap().1,
+        candidates(&snapshot, 0)
+            .unwrap()
+            .1
+            .iter()
+            .map(|candidate| candidate.tag)
+            .collect::<Vec<_>>(),
         ["node-b", "node-c", "node-d"]
     );
     assert_eq!(
@@ -155,7 +166,7 @@ fn ambiguous_configuration_and_oversized_selector_batches_are_rejected() {
         .as_array_mut()
         .unwrap()
         .push(duplicate);
-    assert!(candidates(&snapshot).is_none());
+    assert!(candidates(&snapshot, 0).is_none());
     let mut snapshot = inventory();
     for index in 0..MAX_SELECTORS {
         let tag = format!("extra-{index}");

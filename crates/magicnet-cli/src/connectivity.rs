@@ -170,6 +170,7 @@ struct State {
     refresh_at: u64,
     refresh_uptime: u64,
     recovery_stage: u8,
+    failover_cursor: usize,
     tun: tun::State,
 }
 
@@ -200,6 +201,7 @@ impl State {
             refresh_at: 0,
             refresh_uptime: 0,
             recovery_stage: 0,
+            failover_cursor: 0,
             tun: tun::State::read(&BTreeMap::new(), clock),
         }
     }
@@ -360,6 +362,7 @@ impl State {
             refresh_at: num("refresh_at"),
             refresh_uptime: num("refresh_uptime"),
             recovery_stage: num("recovery_stage").min(3) as u8,
+            failover_cursor: usize::try_from(num("failover_cursor")).unwrap_or(0),
             tun: tun::State::read(&values, clock),
         };
         // A previous release measured mixed routing. Its online cache carries
@@ -407,8 +410,9 @@ impl State {
             self.refresh_uptime, self.recovery_stage,
         );
         text.push_str(&format!(
-            "mixed={}\nmixed_reason={}\nrequest_generation={}\nmanual_checked_uptime={}\n",
-            self.mixed, self.mixed_reason, self.request_generation, self.manual_checked_uptime
+            "mixed={}\nmixed_reason={}\nrequest_generation={}\nmanual_checked_uptime={}\nfailover_cursor={}\n",
+            self.mixed, self.mixed_reason, self.request_generation, self.manual_checked_uptime,
+            self.failover_cursor
         ));
         text.push_str(&self.tun.encode());
         crate::write_text_file(app, Path::new(STATE), &text)
@@ -442,6 +446,7 @@ impl State {
             self.phase = "online";
             self.failures = 0;
             self.recovery_stage = 0;
+            self.failover_cursor = 0;
             self.next_uptime = clock.uptime.saturating_add(INTERVAL);
         } else {
             self.failures = self.failures.saturating_add(1).min(1000);

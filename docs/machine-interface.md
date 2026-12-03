@@ -30,6 +30,8 @@ MCP convenience update/install writer is introduced.
 
 The `bounded_selector_failover` capability adds `last_action=failover`. Recovery considers at most three concrete proxy candidates already allowed by the current group, verifies them before changing selection, and compensates failed changes without replacing newer external choices. No automatic direct/block fallback is allowed. Existing action and refresh cooldowns remain in force. Action status `conflict` preserves a newer selection; `rollback_failed` reports incomplete compensation. Probe reasons add `probe_unsupported`, `selection_changed`, and `mixed_path_failed`.
 
+During an ongoing outage, the next eligible attempt resumes after the last candidate that completed both probes. The watchdog keeps that numeric position across its restarts on the same boot, wraps at the end of the current member list, and resets it on recovered connectivity. The position is internal to the watchdog state.
+
 The `manual_connectivity_check` capability advertises the human command `cli connectivity check`. It performs a real, serialized check without triggering repair, subscription refresh, or restart. Successful manual selector changes request a fresh check after releasing the configuration lock. There is no corresponding `--json` mutation: ordinary machine status reads remain cached and network-free.
 
 ## Envelope
