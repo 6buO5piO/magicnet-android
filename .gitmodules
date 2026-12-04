@@ -15,8 +15,8 @@
 	branch = main
 [submodule "sing-box"]
 	path = sing-box
-	url = https://github.com/LIghtJUNction/sing-box.git
-	branch = testing
+	url = https://github.com/6buO5piO/sing-box-magicnet.git
+	branch = apn-magicnet
 	shallow = true
 [submodule "rules"]
 	path = rules

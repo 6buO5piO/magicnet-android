@@ -58,7 +58,12 @@ command -v go >/dev/null 2>&1 || {
 
 CGO_ENABLED_TARGET=0
 CC_TARGET=""
-if [[ "$GOOS_TARGET/$GOARCH_TARGET" = "android/amd64" ]]; then
+NDK_TRIPLE_ARCH=""
+case "$GOOS_TARGET/$GOARCH_TARGET" in
+    android/arm64) NDK_TRIPLE_ARCH="aarch64-linux-android" ;;
+    android/amd64) NDK_TRIPLE_ARCH="x86_64-linux-android" ;;
+esac
+if [[ -n "$NDK_TRIPLE_ARCH" ]]; then
     NDK_ROOT="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}"
     if [[ -z "$NDK_ROOT" ]] && [[ -n "${ANDROID_HOME:-}" ]] &&
         [[ -d "$ANDROID_HOME/ndk" ]]; then
@@ -71,12 +76,15 @@ if [[ "$GOOS_TARGET/$GOARCH_TARGET" = "android/amd64" ]]; then
     NDK_TOOLCHAINS="$NDK_ROOT/toolchains/llvm/prebuilt"
     if [[ -d "$NDK_TOOLCHAINS" ]]; then
         CC_TARGET="$(find "$NDK_TOOLCHAINS" -type f \
-            -name 'x86_64-linux-android21-clang' -print -quit)"
+            -name "${NDK_TRIPLE_ARCH}21-clang" -print -quit)"
     fi
     if [[ ! -x "$CC_TARGET" ]]; then
-        printf 'sing-box build: Android NDK clang is required for android/amd64\n' >&2
+        printf 'sing-box build: Android NDK clang is required for %s/%s\n' \
+            "$GOOS_TARGET" "$GOARCH_TARGET" >&2
         exit 1
     fi
+    # nb4a: the APN binding file is tagged `android && cgo`; Android targets
+    # that carry it must build with CGO enabled against the NDK.
     CGO_ENABLED_TARGET=1
 fi
 
