@@ -30,7 +30,7 @@ trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/classes" "$WORK/dex" "$(dirname "$OUT")"
 # Manifest-only APK: no resources, no app compatibility library needed.
 "$TOOLS/aapt2" link -I "$ANDROID_JAR" --manifest "$ROOT"/tests/android-mms-keeper/AndroidManifest.xml \
-    --min-sdk-version 26 --target-sdk-version 26 \
+    --min-sdk-version 26 --target-sdk-version 35 \
     -o "$WORK/base.apk"
 javac -encoding UTF-8 -source 8 -target 8 -classpath "$ANDROID_JAR" \
     -d "$WORK/classes" "$ROOT"/tests/android-mms-keeper/src/best/lmm/magicnet/keeper/*.java
