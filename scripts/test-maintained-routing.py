@@ -23,13 +23,6 @@ CONFIG_DIR = Path(
     )
 )
 config = json.loads((CONFIG_DIR / "config.json").read_text())
-
-if not config.get("route", {}).get("rule_set", []):
-    # Standalone APN free-data template: it ships without the maintained
-    # rule_set taxonomy, so the maintained-routing contracts do not apply.
-    print("standalone APN template detected; maintained-routing contracts skipped")
-    raise SystemExit(0)
-
 routes, dns = config["route"]["rules"], config["dns"]["rules"]
 definitions = {entry["tag"]: entry for entry in config["route"]["rule_set"]}
 assert len(definitions) == len(config["route"]["rule_set"])

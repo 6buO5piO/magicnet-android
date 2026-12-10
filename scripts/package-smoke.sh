@@ -417,13 +417,6 @@ if len(cloudflare_endpoints) != 1:
         f"expected one Cloudflare HTTPS endpoint/transport, found {len(cloudflare_endpoints)}"
     )
 
-if not config.get("route", {}).get("rule_set", []):
-    # Standalone APN free-data template: it ships without the maintained
-    # rule_set taxonomy, so the maintained-template routing/DNS assertions
-    # below do not apply. The generic zip, TUN and DNS anti-leak policy
-    # checks above still run.
-    sys.exit(0)
-
 required_leak_domains = {
     "dnsleaktest.com",
     "browserleaks.com",

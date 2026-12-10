@@ -265,6 +265,16 @@ jobs:
             ${{ runner.temp }}/magicnet-mms-keeper-module.zip
           retention-days: 30
 
+      - name: Build APN config companion module
+        run: scripts/build-apn-config-module.sh "$RUNNER_TEMP/magicnet-apn-config-module.zip"
+
+      - name: Upload APN config companion module
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: magicnet-apn-config-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/magicnet-apn-config-module.zip
+          retention-days: 30
+
       - name: Build module
         env:
           MAGICNET_CURL_NDK_SHA256: ${{ steps.toolchain.outputs.ndk }}

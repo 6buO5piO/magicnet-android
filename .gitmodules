@@ -4,7 +4,7 @@
 	branch = main
 [submodule "src/MagicNet/.config/sing-box"]
 	path = src/MagicNet/.config/sing-box
-	url = https://github.com/6buO5piO/MagicSingBox.git
+	url = https://github.com/LIghtJUNction/MagicSingBox.git
 [submodule ".kam/bases/hooks"]
 	path = .kam/bases/hooks
 	url = https://github.com/MemDeco-WG/KamHooks.git

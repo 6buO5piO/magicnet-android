@@ -1,0 +1,139 @@
+{
+  "log": {
+    "level": "info",
+    "timestamp": true
+  },
+  "dns": {
+    "servers": [
+      {
+        "type": "udp",
+        "tag": "dns-direct",
+        "server": "223.5.5.5",
+        "server_port": 53,
+        "detour": "direct-ctnet"
+      },
+      {
+        "type": "mdns",
+        "tag": "lan-mdns"
+      }
+    ],
+    "rules": [
+      {
+        "domain_suffix": ["rcs.189.cn"],
+        "server": "dns-direct"
+      },
+      {
+        "domain_suffix": ["local"],
+        "server": "lan-mdns"
+      }
+    ],
+    "final": "dns-direct",
+    "strategy": "prefer_ipv4"
+  },
+  "inbounds": [
+    {
+      "type": "mixed",
+      "tag": "mixed-in",
+      "listen": "127.0.0.1",
+      "listen_port": 7892
+    },
+    {
+      "type": "tun",
+      "tag": "tun-in",
+      "interface_name": "magicnet0",
+      "address": [
+        "172.19.0.1/30",
+        "fdfe:dcba:9876::1/126"
+      ],
+      "auto_route": true,
+      "auto_redirect": true,
+      "strict_route": true,
+      "mtu": 1400,
+      "udp_timeout": "5m",
+      "exclude_uid": [0],
+      "route_exclude_address": [
+        "192.168.0.0/16",
+        "10.0.0.0/8",
+        "172.16.0.0/12",
+        "100.64.0.0/10",
+        "127.0.0.0/8",
+        "169.254.0.0/16",
+        "224.0.0.0/4",
+        "::1/128",
+        "fc00::/7",
+        "fe80::/10",
+        "ff00::/8",
+        "fd7a:115c:a1e0::/48"
+      ]
+    }
+  ],
+  "outbounds": [
+    {
+      "type": "http",
+      "tag": "免流",
+      "server": "10.0.0.200",
+      "server_port": 80,
+      "android_network_tcp": "mms"
+    },
+    {
+      "type": "direct",
+      "tag": "direct-ctnet",
+      "android_network_udp": "ctnet"
+    },
+    {
+      "type": "block",
+      "tag": "block"
+    }
+  ],
+  "route": {
+    "rules": [
+      {
+        "port": 53,
+        "action": "hijack-dns"
+      },
+      {
+        "inbound": ["mixed-in", "tun-in"],
+        "action": "sniff"
+      },
+      {
+        "protocol": "dns",
+        "action": "hijack-dns"
+      },
+      {
+        "domain_keyword": ["rcs.189.cn"],
+        "network": "tcp",
+        "outbound": "direct-ctnet"
+      },
+      {
+        "network": "udp",
+        "outbound": "direct-ctnet"
+      },
+      {
+        "protocol": "icmp",
+        "outbound": "block"
+      }
+    ],
+    "final": "免流",
+    "auto_detect_interface": true,
+    "default_domain_resolver": "dns-direct"
+  },
+  "experimental": {
+    "cache_file": {
+      "enabled": true,
+      "path": "cache.db",
+      "cache_id": "MagicNet"
+    },
+    "clash_api": {
+      "external_controller": "127.0.0.1:9090",
+      "external_ui": "zashboard",
+      "default_mode": "Rule",
+      "access_control_allow_origin": [
+        "http://127.0.0.1",
+        "http://localhost",
+        "https://yacd.metacubex.one",
+        "https://metacubex.github.io"
+      ],
+      "access_control_allow_private_network": true
+    }
+  }
+}
