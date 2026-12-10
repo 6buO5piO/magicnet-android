@@ -50,10 +50,10 @@ pub(crate) fn validate_override_text(app: &App, text: &str) -> Result<(), String
 }
 const CONFIG_REPOSITORY_MAX_BYTES: usize = 16 * 1024;
 const MAGIC_SINGBOX_REPOSITORY: &str = "https://github.com/6buO5piO/MagicSingBox.git";
-const MAGIC_SINGBOX_REPOSITORY_REF: &str = "3d9afbe5cc0f27791ef1937dc8d824d61343c68b";
+const MAGIC_SINGBOX_REPOSITORY_REF: &str = "e80fc34c35f18ae75b5fb69581957d1fb853a793";
 const MAGIC_SINGBOX_REPOSITORY_PATH: &str = "config.json";
 const MAGIC_SINGBOX_REPOSITORY_SHA256: &str =
-    "7729068203d184fa2188dadd3ee5ecf5c89bed0909fd8ac4b7bb0e6c3463a501";
+    "c163f33187764e7198ce1b730361506febe247c73f7c8c7405d4816ca3b616a4";
 const SINGBOX_REPOSITORY_CONFIG: &str = ".config/magicnet/singbox-config-repo.conf";
 const STANDALONE_CONFIG_MARKER: &str = ".config/sing-box/standalone-config";
 const TAILSCALE_AUTH_PATH: &str = ".config/sing-box/tailscale-auth.json";
