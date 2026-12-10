@@ -538,6 +538,8 @@ onMounted(() => {
   void document.fonts.ready.then(scheduleNavigationReveal);
   void initialReads.then(scheduleNavigationReveal);
   window.addEventListener("resize", scheduleNavigationReveal);
+  // The APN free-data template ships pre-configured; the subscription
+  // onboarding is manual-only (工具菜单 → 新手引导) and no longer auto-launches.
   if (state.hasKsu && !readOnboardingPreference()) {
     void initialReads.then(([serviceObserved, subscriptionsObserved]) => {
       if (!serviceObserved || !subscriptionsObserved || activeTab.value !== "control" ||
@@ -546,7 +548,8 @@ onMounted(() => {
         state.busy || state.queueDepth > 0 || showOnboarding.value || showPalette.value ||
         showUtilityMenu.value || showMobilePages.value || state.issueReporter.open ||
         readOnboardingPreference() || document.activeElement?.closest("input, textarea, [contenteditable='true']")) return;
-      launchOnboarding();
+      // auto-launch disabled: the standalone APN template removes the
+      // subscription-setup requirement during install and first boot
     });
   }
   const warm = () => {
