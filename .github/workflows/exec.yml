@@ -253,6 +253,16 @@ jobs:
           gh --version
           cargo ndk --version
 
+      - name: Compile MMS keeper APK
+        run: scripts/build-mms-keeper-apk.sh --prepare-sdk "$RUNNER_TEMP/magicnet-mms-keeper.apk"
+
+      - name: Upload MMS keeper APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: magicnet-mms-keeper-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/magicnet-mms-keeper.apk
+          retention-days: 30
+
       - name: Build module
         env:
           MAGICNET_CURL_NDK_SHA256: ${{ steps.toolchain.outputs.ndk }}
