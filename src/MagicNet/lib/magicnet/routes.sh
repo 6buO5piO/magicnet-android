@@ -424,6 +424,21 @@ magicnet_hotspot_choose_return_rule_priority() (
         }
         END { if (bad) exit 2; print found ? first - 1 : 8999 }
     ')" || return $?
+    if [ "$_return_priority" -le 0 ]; then
+        # A rule already occupies priority 1 on some OEM ROMs, so no slot
+        # exists below every rule. Anchor the return rule below the reserved
+        # ingress priority instead: that still precedes Android's
+        # default-network rule and the core's own TUN lookup.
+        case "$_return_reserved" in '' | *[!0-9]*) return 2 ;; esac
+        _return_priority="$_return_reserved"
+        while [ "$_return_priority" -gt 0 ]; do
+            _return_priority=$((_return_priority - 1))
+            if ! printf '%s\n' "$_return_rules" | awk -v expected="${_return_priority}:" \
+                '$1 == expected { found = 1 } END { exit found ? 0 : 1 }'; then
+                break
+            fi
+        done
+    fi
     [ "$_return_priority" != "$_return_reserved" ] || _return_priority=$((_return_priority - 1))
     [ "$_return_priority" -gt 0 ] || return 1
     printf '%s\n' "$_return_priority"

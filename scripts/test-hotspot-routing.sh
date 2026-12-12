@@ -845,6 +845,27 @@ assert_hotspot_internal_return_routing() (
   [ "$(magicnet_hotspot_return_path)" = '172.20.0.1|172.20.0.2|172.20.0.2/32' ]
   expect_return_status 1 magicnet_hotspot_return_path_ready 172.20.0.1 172.20.0.2
   [ "$(magicnet_hotspot_choose_return_rule_priority 9999)" = 9998 ]
+
+  # An OEM rule at priority 1 leaves no slot below every rule. The return rule
+  # must then take the first free priority below the reserved ingress priority
+  # instead of failing the whole reconciliation.
+  printf '%s\n' '0: from all lookup local' \
+    '1: from all lookup 152442308' \
+    '10000: from all uidrange 0-0 lookup wlan0' \
+    '20999: from all iif wlan2 lookup 2022' \
+    '21000: from all iif wlan2 lookup wlan0' >"$RULES"
+  [ "$(magicnet_hotspot_choose_return_rule_priority 20999)" = 20998 ]
+  printf '%s\n' '0: from all lookup local' \
+    '1: from all lookup 152442308' \
+    '10000: from all uidrange 0-0 lookup wlan0' \
+    '20998: from all lookup 152442308' \
+    '20999: from all iif wlan2 lookup 2022' \
+    '21000: from all iif wlan2 lookup wlan0' >"$RULES"
+  [ "$(magicnet_hotspot_choose_return_rule_priority 20999)" = 20997 ]
+  expect_return_status 2 magicnet_hotspot_choose_return_rule_priority not-a-priority
+  printf '%s\n' '0: from all lookup local' \
+    '10000: from all uidrange 0-0 lookup wlan0' \
+    '21000: from all iif wlan2 lookup wlan0' >"$RULES"
   magicnet_hotspot_reconcile
   magicnet_hotspot_return_path_ready 172.20.0.1 172.20.0.2
   grep -Fqx 'return4|9999|172.20.0.2/32' "$(magicnet_hotspot_route_state_file)"

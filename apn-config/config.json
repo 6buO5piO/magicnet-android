@@ -81,6 +81,16 @@
       "android_network_udp": "ctnet"
     },
     {
+      "type": "direct",
+      "tag": "direct"
+    },
+    {
+      "type": "selector",
+      "tag": "proxy",
+      "outbounds": ["免流"],
+      "default": "免流"
+    },
+    {
       "type": "block",
       "tag": "block"
     }
@@ -106,6 +116,7 @@
       },
       {
         "network": "udp",
+        "action": "route",
         "outbound": "direct-ctnet"
       },
       {
