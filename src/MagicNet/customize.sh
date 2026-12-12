@@ -592,10 +592,19 @@ magicnet_cleanup_install_backup || abort "! failed to remove the MagicNet migrat
 # Otherwise chmod/template installation could
 # overwrite the just-collected private state. This does not require a TTY.
 . "$MODPATH/lib/magicnet/install_onboarding.sh" || abort "! subscription setup helper missing"
+# APN free-data edition: this fork runs MagicNet with the standalone config that
+# the MagicNetAPNConfig companion module activates after boot, so the
+# browser-based subscription setup is not part of the install flow (closing that
+# page would otherwise abort the installation). Set MAGICNET_APN_ONBOARDING=1
+# to keep the upstream prompt.
+if [ "${MAGICNET_APN_ONBOARDING:-0}" != 1 ]; then
+  info "APN free-data edition: subscription setup skipped; the standalone config is activated at boot"
+else
 if magicnet_install_onboarding; then
   :
 else
   _setup_status=$?
   [ "$_setup_status" -ne 4 ] || abort "! Installation cancelled: no subscription selected or user requested stop"
   warn "! subscription setup interrupted; configure it later in WebUI"
+fi
 fi

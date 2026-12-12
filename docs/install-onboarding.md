@@ -64,6 +64,15 @@ does not overwrite the previous configuration's live rule files.
 `MAGICNET_SETUP_BUSYBOX` optionally selects an existing compatible BusyBox.
 No dependency is downloaded during installation.
 
+## APN free-data edition
+
+This fork does not open the prompt during installation. It runs MagicNet with
+the standalone sing-box config that the `MagicNetAPNConfig` companion module
+activates after the first boot, so there is no subscription to enter, and
+closing the page would otherwise abort the installation. The installer prints
+`subscription setup skipped` instead. Set `MAGICNET_APN_ONBOARDING=1` in the
+installer environment to keep the upstream prompt.
+
 ## Local interface security
 
 The server binds only to `127.0.0.1` on a randomized port. A 192-bit random
