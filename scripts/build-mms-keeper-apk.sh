@@ -49,17 +49,21 @@ echo 'Built MagicNet MMS keeper APK'
 
 # Assemble the companion Magisk module: the keeper ships as a system priv-app
 # overlay, so flashing the module installs it silently (no pm install, no
-# WebUI onboarding) and its BOOT_COMPLETED receiver starts it at every boot.
+# WebUI onboarding). Its BOOT_COMPLETED receiver starts it at boot, and the
+# module service starts it again explicitly: an app in the stopped state never
+# receives the boot broadcast.
 MODULE_ZIP="${MODULE_ZIP:-${OUT%.apk}-module.zip}"
 mkdir -p "$WORK/module/system/priv-app/MagicNetKeeper"
 cp "$OUT" "$WORK/module/system/priv-app/MagicNetKeeper/MagicNetKeeper.apk"
+cp "$ROOT/tests/android-mms-keeper/service.sh" "$WORK/module/service.sh"
+chmod 755 "$WORK/module/service.sh"
 cat > "$WORK/module/module.prop" <<'PROP'
 id=MagicNetKeeper
 name=MagicNet MMS Keeper
-version=v1.0
-versionCode=1
+version=v1.1
+versionCode=2
 author=MagicNet
-description=Holds the cellular MMS PDN alive (NET_CAPABILITY_MMS request) so MagicNet's android_network_tcp: "mms" binding can reach that network. Installs the keeper as a system priv-app overlay; the service starts at boot.
+description=Holds the cellular MMS PDN alive (NET_CAPABILITY_MMS request) so MagicNet's android_network_tcp: "mms" binding can reach that network. Installs the keeper as a system priv-app overlay; the service is started at every boot.
 PROP
 (cd "$WORK/module" && zip -q -r "$MODULE_ZIP" .)
 echo "Built companion Magisk module: $MODULE_ZIP"

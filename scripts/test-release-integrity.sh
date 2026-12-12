@@ -309,10 +309,13 @@ assert_lock zashboard v3.30.0 dist-no-fonts.zip ec794e7c4daf4c839ecbc0a1292fdaf7
 
 singbox_url="$(git -C "$ROOT" config --file .gitmodules --get submodule.sing-box.url)"
 singbox_branch="$(git -C "$ROOT" config --file .gitmodules --get submodule.sing-box.branch)"
-[[ "$singbox_url" = "https://github.com/LIghtJUNction/sing-box.git" ]] ||
-    fail "sing-box source submodule does not use the LIghtJUNction fork"
-[[ "$singbox_branch" = "testing" ]] ||
-    fail "sing-box source submodule does not track the testing branch"
+# The APN free-data edition builds the core from its own sing-box fork
+# (per-protocol Android network binding + root resolver) instead of the
+# upstream testing branch.
+[[ "$singbox_url" = "https://github.com/6buO5piO/sing-box-magicnet.git" ]] ||
+    fail "sing-box source submodule does not use the APN free-data core fork"
+[[ "$singbox_branch" = "apn-magicnet" ]] ||
+    fail "sing-box source submodule does not track the apn-magicnet branch"
 singbox_base_version="$(tr -d '\r\n' <"$ROOT/sing-box.version")"
 [[ "$singbox_base_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] ||
     fail "sing-box base version lock is invalid"
